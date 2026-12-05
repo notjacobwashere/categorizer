@@ -163,7 +163,7 @@ export function openLayoutEditor() {
 export default definePlugin({
     name: "Categorizer",
     description: "Organize plugin actions and settings into categories in the Vencord Toolbox.",
-    authors: [{ name: "Jacob", id: 0n }],
+    authors: [{ name: "notjacobwashere", id: 0n }],
     dependencies: ["VencordToolbox"],
     settings
 });
