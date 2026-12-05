@@ -1,0 +1,132 @@
+diff --git a/src/plugins/vencordToolbox/menu.tsx b/src/plugins/vencordToolbox/menu.tsx
+index f1a8e17..d0b0c81 100644
+--- a/src/plugins/vencordToolbox/menu.tsx
++++ b/src/plugins/vencordToolbox/menu.tsx
+@@ -14,13 +14,14 @@ import { OptionType, Plugin } from "@utils/types";
+ import { Menu, showToast, useMemo, useState } from "@webpack/common";
+ import type { ReactNode } from "react";
+ 
++import { getLayout, openLayoutEditor, renderCategories } from "../../userplugins/categorizer";
+ import { settings } from ".";
+ 
+-function buildPluginMenu() {
++function buildPluginMenu(assigned: Set<string>, categorized: Map<string, ReactNode>) {
+     const { showPluginMenu } = settings.use(["showPluginMenu"]);
+ 
+     // has to be here due to hooks
+-    const pluginEntries = buildPluginMenuEntries();
++    const pluginEntries = buildPluginMenuEntries(false, assigned, categorized);
+ 
+     if (!showPluginMenu) return null;
+ 
+@@ -35,7 +36,11 @@ function buildPluginMenu() {
+     );
+ }
+ 
+-export function buildPluginMenuEntries(includeEmpty = false) {
++export function buildPluginMenuEntries(
++    includeEmpty = false,
++    assigned?: Set<string>,
++    categorized?: Map<string, ReactNode>
++) {
+     const pluginSettings = useSettings().plugins;
+ 
+     const [search, setSearch] = useState("");
+@@ -54,9 +59,9 @@ export function buildPluginMenuEntries(includeEmpty = false) {
+                 if (p.name.endsWith("API")) return false;
+ 
+                 const name = p.name.toLowerCase();
+-                return name.includes(lowerSearch);
++                return assigned?.has(p.name) || name.includes(lowerSearch);
+             }),
+-        [lowerSearch]
++        [lowerSearch, assigned]
+     );
+ 
+     return (
+@@ -154,7 +159,7 @@ export function buildPluginMenuEntries(includeEmpty = false) {
+                     const shouldSkip = !hasVisibleOptions && !(includeEmpty && hasAnyOption);
+                     if (shouldSkip) return null;
+ 
+-                    return (
++                    const entry = (
+                         <Menu.MenuItem
+                             id={`${p.name}-menu`}
+                             key={p.name}
+@@ -178,6 +183,13 @@ export function buildPluginMenuEntries(includeEmpty = false) {
+                             )}
+                         </Menu.MenuItem>
+                     );
++
++                    if (assigned?.has(p.name)) {
++                        if (hasVisibleOptions) categorized?.set(p.name, entry.props.children);
++                        return null;
++                    }
++
++                    return entry;
+                 })
+             }
+         </>
+@@ -243,7 +255,7 @@ export function buildThemeMenuEntries() {
+     );
+ }
+ 
+-function buildCustomPluginEntries() {
++function buildCustomPluginEntries(assigned: Set<string>, categorized: Map<string, ReactNode>) {
+     const pluginEntries = [] as { plugin: Plugin, node: ReactNode; }[];
+ 
+     for (const plugin of Object.values(plugins)) {
+@@ -265,13 +277,13 @@ function buildCustomPluginEntries() {
+ 
+             if (!entries || Array.isArray(entries) && entries.length === 0) continue;
+ 
+-            pluginEntries.push({
+-                plugin,
+-                node:
+-                    <Menu.MenuGroup label={plugin.name} key={`${plugin.name}-group`}>
+-                        {entries}
+-                    </Menu.MenuGroup>
+-            });
++            const node = (
++                <Menu.MenuGroup label={plugin.name} key={`${plugin.name}-group`}>
++                    {entries}
++                </Menu.MenuGroup>
++            );
++            if (assigned.has(plugin.name)) categorized.set(plugin.name, node);
++            else pluginEntries.push({ plugin, node });
+         }
+     }
+ 
+@@ -297,6 +309,14 @@ function buildCustomPluginEntries() {
+ }
+ 
+ export function renderPopout(onClose: () => void) {
++    const layout = getLayout();
++    const ids = new Set(layout.categories.map(category => category.id));
++    const assigned = new Set(Object.keys(layout.assignments).filter(name => ids.has(layout.assignments[name])));
++    const categorizedSettings = new Map<string, ReactNode>();
++    const categorizedActions = new Map<string, ReactNode>();
++    const pluginMenu = buildPluginMenu(assigned, categorizedSettings);
++    const actionMenu = buildCustomPluginEntries(assigned, categorizedActions);
++
+     return (
+         <Menu.Menu
+             navId="vc-toolbox"
+@@ -309,9 +329,15 @@ export function renderPopout(onClose: () => void) {
+             />
+ 
+             {buildThemeMenu()}
+-            {buildPluginMenu()}
++            {pluginMenu}
++            {renderCategories(layout, categorizedSettings, categorizedActions)}
++            {actionMenu}
+ 
+-            {buildCustomPluginEntries()}
++            {isPluginEnabled("Categorizer") && (
++                <Menu.MenuGroup>
++                    <Menu.MenuItem id="categorizer-customize" label="Customize Toolbox…" action={openLayoutEditor} />
++                </Menu.MenuGroup>
++            )}
+         </Menu.Menu >
+     );
+ }
